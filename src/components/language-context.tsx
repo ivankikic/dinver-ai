@@ -112,6 +112,12 @@ const translations = {
     "imageEditor.errors.unableToCreate": "Nije moguće kreirati sliku",
     "imageEditor.errors.promptHelp":
       "AI ne može kreirati sliku na osnovu vašeg unosa. Pokušajte opisati nešto vizualno poput 'crveni auto', 'zalazak sunca nad planinama' ili 'slatka mačka sa šeširom'. Izbjegavajte pitanja, računanja ili apstraktne koncepte.",
+    "imageEditor.errors.dimensionsTooLarge":
+      "Slika je prevelika. Maksimalne dimenzije su 2048×2048 piksela.",
+    "imageEditor.errors.imageTooLarge":
+      "Slika je prevelika. Maksimalna veličina je 10MB.",
+    "imageEditor.errors.unsupportedFormat":
+      "Nepodržan format slike. Koristite JPEG, PNG, WebP ili GIF.",
 
     "chat.loading.restaurant": "Tražim informacije...",
     "chat.loading.image": "Obrađujem sliku...",

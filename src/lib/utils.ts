@@ -60,6 +60,39 @@ export function validateImageFile(file: File): {
   return { valid: true };
 }
 
+export function validateImageDimensions(file: File): Promise<{
+  valid: boolean;
+  error?: string;
+}> {
+  const MAX_DIMENSIONS = {
+    width: 2048,
+    height: 2048,
+  };
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (
+        img.width > MAX_DIMENSIONS.width ||
+        img.height > MAX_DIMENSIONS.height
+      ) {
+        resolve({
+          valid: false,
+          error: `Slika je prevelika. Maksimalne dimenzije su ${MAX_DIMENSIONS.width}x${MAX_DIMENSIONS.height} piksela. Vaša slika je ${img.width}x${img.height} piksela.`,
+        });
+      } else {
+        resolve({ valid: true });
+      }
+    };
+    img.onerror = () =>
+      resolve({
+        valid: false,
+        error: "Ne mogu učitati sliku. Molimo pokušajte s drugom slikom.",
+      });
+    img.src = URL.createObjectURL(file);
+  });
+}
+
 export function truncateText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength).trim() + "...";

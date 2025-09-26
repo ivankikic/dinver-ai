@@ -4,6 +4,47 @@ import {
   getSupabaseUserByBackendIdServer,
 } from "@/lib/supabase";
 
+// Rate limiting
+const rateLimit = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT = {
+  windowMs: 60 * 1000, // 1 minute
+  maxRequests: 10, // max 10 requests per minute per user
+};
+
+// Helper function to check rate limit
+function checkRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const userLimit = rateLimit.get(userId);
+
+  if (!userLimit || now > userLimit.resetTime) {
+    rateLimit.set(userId, { count: 1, resetTime: now + RATE_LIMIT.windowMs });
+    return true;
+  }
+
+  if (userLimit.count >= RATE_LIMIT.maxRequests) {
+    return false;
+  }
+
+  userLimit.count++;
+  return true;
+}
+
+// Helper function to log API costs
+async function logApiCost(operation: string, userId: string, metadata: any) {
+  try {
+    await supabaseAdmin.from("api_costs").insert({
+      operation,
+      model: "gemini-2.5-flash-image-preview",
+      cost_estimate: 0.01, // Estimated cost per request
+      user_id: userId,
+      metadata,
+      created_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Error logging API cost:", error);
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -16,6 +57,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "User ID is required" },
         { status: 400 }
+      );
+    }
+
+    // Check rate limit
+    if (!checkRateLimit(userId)) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429 }
       );
     }
 
@@ -50,6 +99,10 @@ export async function POST(request: NextRequest) {
     // Validate image file
     const maxSize = 10 * 1024 * 1024; // 10MB
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const MAX_DIMENSIONS = {
+      width: 2048,
+      height: 2048,
+    };
 
     if (!allowedTypes.includes(image.type)) {
       return NextResponse.json(
@@ -61,6 +114,20 @@ export async function POST(request: NextRequest) {
     if (image.size > maxSize) {
       return NextResponse.json(
         { error: "Image too large. Maximum size is 10MB." },
+        { status: 400 }
+      );
+    }
+
+    // Validate image dimensions
+    const isValidDimensions = await validateImageDimensions(
+      image,
+      MAX_DIMENSIONS
+    );
+    if (!isValidDimensions) {
+      return NextResponse.json(
+        {
+          error: `Image dimensions too large. Maximum size is ${MAX_DIMENSIONS.width}x${MAX_DIMENSIONS.height} pixels.`,
+        },
         { status: 400 }
       );
     }
@@ -172,6 +239,14 @@ export async function POST(request: NextRequest) {
       edited_at: new Date().toISOString(),
     };
 
+    // Log API cost
+    await logApiCost("image_edit", supabaseUser.id, {
+      prompt_length: prompt.length,
+      image_size: image.size,
+      image_type: image.type,
+      success: true,
+    });
+
     // Deduct credits after successful edit
     let updatedUser = null;
     try {
@@ -216,6 +291,23 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Helper function to validate image dimensions
+async function validateImageDimensions(
+  file: File,
+  maxDimensions: { width: number; height: number }
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      resolve(
+        img.width <= maxDimensions.width && img.height <= maxDimensions.height
+      );
+    };
+    img.onerror = () => resolve(false);
+    img.src = URL.createObjectURL(file);
+  });
 }
 
 // Helper function to convert image to base64 (for mock purposes)

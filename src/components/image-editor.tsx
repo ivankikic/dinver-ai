@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Thread, Message, SupabaseUser } from "@/lib/supabase";
-import { cn, validateImageFile } from "@/lib/utils";
+import { cn, validateImageFile, validateImageDimensions } from "@/lib/utils";
 import { useLanguage } from "@/components/language-context";
 import { supabase, supabaseQuery } from "@/lib/supabase";
 
@@ -171,9 +171,17 @@ export function ImageEditor({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const validation = validateImageFile(file);
-    if (!validation.valid) {
-      showError(validation.error || "Please select a valid image file.");
+    // First validate file type and size
+    const basicValidation = validateImageFile(file);
+    if (!basicValidation.valid) {
+      showError(basicValidation.error || "Please select a valid image file.");
+      return;
+    }
+
+    // Then validate dimensions
+    const dimensionValidation = await validateImageDimensions(file);
+    if (!dimensionValidation.valid) {
+      showError(dimensionValidation.error || "Image dimensions are too large.");
       return;
     }
 
@@ -631,6 +639,13 @@ export function ImageEditor({
                         ? t("imageEditor.uploading")
                         : t("imageEditor.welcome.upload.description")}
                     </p>
+                    {!isUploading && (
+                      <div className="mt-3 text-xs text-gray-500 dark:text-gray-400 space-y-1">
+                        <p>• Max 10MB</p>
+                        <p>• Max 2048×2048 px</p>
+                        <p>• JPEG, PNG, WebP, GIF</p>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

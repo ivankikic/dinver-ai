@@ -4,6 +4,47 @@ import {
   getSupabaseUserByBackendIdServer,
 } from "@/lib/supabase";
 
+// Rate limiting
+const rateLimit = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT = {
+  windowMs: 60 * 1000, // 1 minute
+  maxRequests: 10, // max 10 requests per minute per user
+};
+
+// Helper function to check rate limit
+function checkRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const userLimit = rateLimit.get(userId);
+
+  if (!userLimit || now > userLimit.resetTime) {
+    rateLimit.set(userId, { count: 1, resetTime: now + RATE_LIMIT.windowMs });
+    return true;
+  }
+
+  if (userLimit.count >= RATE_LIMIT.maxRequests) {
+    return false;
+  }
+
+  userLimit.count++;
+  return true;
+}
+
+// Helper function to log API costs
+async function logApiCost(operation: string, userId: string, metadata: any) {
+  try {
+    await supabaseAdmin.from("api_costs").insert({
+      operation,
+      model: "gemini-2.5-flash-image-preview",
+      cost_estimate: 0.01, // Estimated cost per request
+      user_id: userId,
+      metadata,
+      created_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Error logging API cost:", error);
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { prompt, userId, userEmail } = await request.json();
@@ -12,6 +53,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "User ID is required" },
         { status: 400 }
+      );
+    }
+
+    // Check rate limit
+    if (!checkRateLimit(userId)) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again later." },
+        { status: 429 }
       );
     }
 
@@ -149,6 +198,12 @@ export async function POST(request: NextRequest) {
 
     const { mimeType, data } = imagePart.inlineData;
     const imageUrl = `data:${mimeType};base64,${data}`;
+
+    // Log API cost
+    await logApiCost("image_generate", supabaseUser.id, {
+      prompt_length: prompt.length,
+      success: true,
+    });
 
     // Deduct credits after successful generation
     let updatedUser = null;
