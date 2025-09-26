@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase";
+import Stripe from "stripe";
 
-const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: "2025-08-27.basil",
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,16 +18,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No signature" }, { status: 400 });
     }
 
-    let event;
+    let event: Stripe.Event;
 
     try {
       event = stripe.webhooks.constructEvent(
         body,
         signature,
-        process.env.STRIPE_WEBHOOK_SECRET
+        process.env.STRIPE_WEBHOOK_SECRET!
       );
-    } catch (err: any) {
-      console.error("Webhook signature verification failed:", err.message);
+    } catch (err: unknown) {
+      const error = err as Error;
+      console.error("Webhook signature verification failed:", error.message);
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
     }
 
@@ -44,7 +48,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function handleCheckoutSessionCompleted(session: any) {
+async function handleCheckoutSessionCompleted(
+  session: Stripe.Checkout.Session
+) {
   try {
     console.log("Processing checkout session:", session.id);
 
@@ -73,7 +79,7 @@ async function handleCheckoutSessionCompleted(session: any) {
     }
 
     // Get product details
-    const product = await stripe.products.retrieve(productId);
+    const product = await stripe.products.retrieve(productId as string);
     const creditsToAdd = parseInt(product.metadata?.credits || "0");
 
     if (creditsToAdd === 0) {
